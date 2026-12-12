@@ -85,7 +85,8 @@ let siteToColor = {
   sqa: '#009d00', // green
   tlv: '#8150d7', // purple
   sor: '#7EF5C9', // sea green
-  ngq: '#FA5DEB' // magenta
+  ngq: '#FA5DEB', // magenta
+  bco: '#778899', // light slate grey
 };
 
 let siteCodeToName = {
@@ -97,8 +98,9 @@ let siteCodeToName = {
   ogg: 'Haleakala',
   sqa: 'Sedgwick',
   ngq: 'Ali',
-  sor: 'Cerro Pachón',
-  tlv: 'Wise'
+  sor: 'SOAR',
+  tlv: 'Wise',
+  bco: 'Blanco' 
 };
 
 let observatoryCodeToNumber = {
