@@ -28,6 +28,7 @@
             <b-nav-item :to="{ name: 'create' }">Submit Observation</b-nav-item>
             <b-nav-item-dropdown text="Manage Proposals" right>
               <b-dropdown-item :to="{ name: 'proposals' }">Your Proposals</b-dropdown-item>
+              <b-dropdown-item v-if="scaId" :to="{ name: 'scaProposals', params: { id: scaId } }">{{ scaId }} proposals</b-dropdown-item>
               <b-dropdown-item :to="{ name: 'proposalReviewDashboard' }">Reviews</b-dropdown-item>
             </b-nav-item-dropdown>
             <b-nav-item href="https://lco.global/observatory/tools/">Planning Tools</b-nav-item>
@@ -130,6 +131,11 @@ export default {
     },
     simpleInterface: function() {
       return this.profile && this.profile.profile && this.profile.profile.simple_interface;
+    },
+    scaId: function() {
+      return this.profile && this.profile.profile && this.profile.profile.sciencecollaborationallocation
+        ? this.profile.profile.sciencecollaborationallocation.id
+        : '';
     },
     messages: function() {
       return this.$store.state.messages;

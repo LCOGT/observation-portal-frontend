@@ -1,6 +1,6 @@
 <template>
   <b-container class="p-0">
-    <template v-if="userIsPI">
+    <template v-if="canManageMemberships">
       <b-table
         :id="tableId"
         ref="invitationsTable"
@@ -29,7 +29,9 @@
           >
             <span class="text-danger"><i class="far fa-trash-alt"></i></span>
           </b-link>
-          <div class="small text-muted">Invited at {{ data.item.sent | formatDate }}</div>
+          <div class="small text-muted">
+            Invited as {{ data.item.role === 'PI' ? 'Principal Investigator' : 'Co-Investigator' }} at {{ data.item.sent | formatDate }}
+          </div>
         </template>
       </b-table>
       <b-pagination
@@ -59,7 +61,7 @@ export default {
       type: String,
       required: true
     },
-    userIsPI: {
+    canManageMemberships: {
       type: Boolean,
       required: true
     },

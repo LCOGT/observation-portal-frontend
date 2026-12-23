@@ -1,8 +1,8 @@
 <template>
   <b-container class="p-0">
-    <template v-if="userIsPI">
+    <template v-if="canManageMemberships">
       <div>
-        View Co-Investigators
+        <h5>View Members</h5>
         <b-form inline @submit="onSubmit" @reset="onReset">
           <b-input-group
             id="input-group-first-name"
@@ -39,27 +39,26 @@
             </b-button>
           </b-input-group>
         </b-form>
-        <b-table id="coinvestigator-table" :items="data.results" :fields="fields" responsive :busy="isBusy" show-empty>
+        <b-table id="members-table" :items="data.results" :fields="fields" responsive :busy="isBusy" show-empty>
           <template v-slot:table-busy>
             <br />
-            <div class="text-center my-2"><i class="fa fa-spin fa-spinner" /> Loading co-investigators...</div>
+            <div class="text-center my-2"><i class="fa fa-spin fa-spinner" /> Loading members...</div>
             <br />
           </template>
           <template v-slot:empty>
             <div>
               <center>
-                <div>No co-investigators found</div>
+                <div>No members found</div>
                 <br />
               </center>
             </div>
           </template>
           <template v-slot:cell(remove_member)="data">
             <b-link
+              v-if="data.item.role !== 'PI' || canRemovePrincipalInvestigators"
               href="#"
               :disabled="deleteMembership.isBusy"
-              @click="
-                confirm(getMembershipDeleteConfirmationMessage(data.item.email), deleteCoInvestigatorMembership, { membershipId: data.item.id })
-              "
+              @click="confirm(getMembershipDeleteConfirmationMessage(data.item.email), removeMember, { membership: data.item })"
             >
               <span class="text-danger mx-auto"><i class="far fa-trash-alt"></i></span>
             </b-link>
@@ -73,28 +72,31 @@
           <template v-slot:cell(time_limit)="data">
             <span v-if="data.item.time_limit < 0">No Limit</span>
             <span v-else>{{ (data.item.time_limit / 3600) | formatFloat(3) }}</span>
-            <b-link v-b-toggle="'collapse-' + data.item.username" href="#"><i class="fas fa-edit ml-1"></i></b-link>
-            <b-collapse :id="'collapse-' + data.item.username">
-              <b-form>
-                <b-form-group>
-                  <b-form-input
-                    :id="'dropdown-form-user-limit-' + data.item.username"
-                    v-model="limit.timeLimitByMembershipId[data.item.id]"
-                    type="number"
-                    size="sm"
-                    min="0"
-                    step="0.01"
-                    placeholder="Hours"
-                  ></b-form-input>
-                </b-form-group>
-                <b-button variant="outline-primary" size="sm" block :disabled="limit.isBusy" @click="setUserLimit(data.item.id)">
-                  Set Limit
-                </b-button>
-                <b-button variant="outline-warning" size="sm" block :disabled="limit.isBusy" @click="resetUserLimit(data.item.id)">
-                  Remove Limit
-                </b-button>
-              </b-form>
-            </b-collapse>
+            <!-- Principal investigators cannot have a time limit -->
+            <template v-if="data.item.role !== 'PI'">
+              <b-link v-b-toggle="'collapse-' + data.item.username" href="#"><i class="fas fa-edit ml-1"></i></b-link>
+              <b-collapse :id="'collapse-' + data.item.username">
+                <b-form>
+                  <b-form-group>
+                    <b-form-input
+                      :id="'dropdown-form-user-limit-' + data.item.username"
+                      v-model="limit.timeLimitByMembershipId[data.item.id]"
+                      type="number"
+                      size="sm"
+                      min="0"
+                      step="0.01"
+                      placeholder="Hours"
+                    ></b-form-input>
+                  </b-form-group>
+                  <b-button variant="outline-primary" size="sm" block :disabled="limit.isBusy" @click="setUserLimit(data.item.id)">
+                    Set Limit
+                  </b-button>
+                  <b-button variant="outline-warning" size="sm" block :disabled="limit.isBusy" @click="resetUserLimit(data.item.id)">
+                    Remove Limit
+                  </b-button>
+                </b-form>
+              </b-collapse>
+            </template>
           </template>
           <template v-slot:cell(time_used_by_user)="data">
             {{ (data.item.time_used_by_user / 3600) | formatFloat(3) }}
@@ -102,7 +104,7 @@
         </b-table>
         <ocs-pagination
           v-if="!isBusy"
-          table-id="coinvestigator-table"
+          table-id="members-table"
           :per-page="queryParams.limit"
           :total-rows="data.count"
           :current-page="currentPage"
@@ -114,13 +116,14 @@
   </b-container>
 </template>
 <script>
+import _ from 'lodash';
 import $ from 'jquery';
 import { OCSMixin, OCSUtil } from 'ocs-component-lib';
 
 import { clearAndSetErrorsMixin } from '@/components/util/utilMixins.js';
 
 export default {
-  name: 'CoInvestigatorTable',
+  name: 'MembersTable',
   filters: {
     formatFloat: function(value, precision) {
       return OCSUtil.formatFloat(value, precision);
@@ -136,9 +139,13 @@ export default {
       type: Boolean,
       required: true
     },
-    userIsPI: {
+    canManageMemberships: {
       type: Boolean,
       required: true
+    },
+    canRemovePrincipalInvestigators: {
+      type: Boolean,
+      default: false
     }
   },
   data: function() {
@@ -156,6 +163,9 @@ export default {
       },
       {
         key: 'email'
+      },
+      {
+        key: 'role'
       },
       {
         key: 'time_limit',
@@ -192,23 +202,23 @@ export default {
     }
   },
   watch: {
-    data: function(newCois) {
-      for (let coi of newCois.results) {
-        if (coi.time_limit >= 0) {
-          this.limit.timeLimitByMembershipId[coi.id] = coi.time_limit / 3600;
+    data: function(newMembers) {
+      for (let member of newMembers.results) {
+        if (member.time_limit >= 0) {
+          this.limit.timeLimitByMembershipId[member.id] = member.time_limit / 3600;
         } else {
-          this.limit.timeLimitByMembershipId[coi.id] = null;
+          this.limit.timeLimitByMembershipId[member.id] = null;
         }
       }
     }
   },
   methods: {
     initializeDataEndpoint: function() {
-      return this.$store.state.urls.observationPortalApi + '/api/memberships/';
+      // PIs first, then CoIs, each alphabetical by username. The role is descending because 'PI' sorts after 'CI'.
+      return this.$store.state.urls.observationPortalApi + '/api/memberships/?ordering=-role,user__username';
     },
     initializeDefaultQueryParams: function() {
       const defaultQueryParams = {
-        role: 'CI',
         proposal: this.proposalId,
         first_name: '',
         last_name: '',
@@ -226,25 +236,26 @@ export default {
       this.setErrorsOnFailedAJAXCall(response);
     },
     addMessage: function(text, variant) {
-      this.$store.commit('addMessage', { text: text, variant: variant, namespace: 'coinvestigator-table' });
+      this.$store.commit('addMessage', { text: text, variant: variant, namespace: 'members-table' });
     },
     clearMessages: function() {
-      this.$store.commit('clearNamespacedMessages', 'coinvestigator-table');
+      this.$store.commit('clearNamespacedMessages', 'members-table');
     },
     getMembershipDeleteConfirmationMessage: function(email) {
       return 'Are you sure you want to remove ' + email + ' from this proposal?';
     },
-    deleteCoInvestigatorMembership: function(args) {
+    removeMember: function(args) {
       this.clearMessages();
       this.deleteMembership.isBusy = true;
       let that = this;
       $.ajax({
         method: 'DELETE',
-        url: this.observationPortalApiUrl + '/api/memberships/' + args.membershipId + '/'
+        url: this.observationPortalApiUrl + '/api/memberships/' + args.membership.id + '/'
       })
         .done(function() {
           that.addMessage('Membership deleted', 'success');
           that.update();
+          that.$emit('membershipRemoved', args.membership);
         })
         .fail(function(response) {
           if (response.status === 404) {
@@ -252,6 +263,9 @@ export default {
               'The membership that you tried to delete does not exist, please try refreshing your page to get an updated list',
               'danger'
             );
+          } else if (response.status === 400) {
+            // Raised when removing the only principal investigator of the proposal
+            that.addMessage(_.join(response.responseJSON, ' '), 'danger');
           } else {
             that.addMessage('There was a problem deleting the membership, please try again', 'danger');
           }
@@ -277,8 +291,8 @@ export default {
           if (response.status === 400) {
             that.addMessage('Please enter a valid limit', 'danger');
           } else if (response.status === 403) {
-            // This should never actually happen given that only PIs are shown the forms to update the limits
-            that.addMessage('You must be a principle investigator to update limits', 'danger');
+            // This should never actually happen given that only users who can manage memberships are shown the forms to update the limits
+            that.addMessage('You do not have permission to update limits', 'danger');
           } else {
             that.addMessage('There was a problem updating the limit, please try again', 'danger');
           }
