@@ -10,7 +10,7 @@
           With staff view enabled, you will see all proposals in the list. This setting can be updated on your
           <router-link :to="{ name: 'profile' }">profile page</router-link>.
         </p>
-        <p>Click on a Proposal ID to view and manage (if you have permissions) details.</p>
+        <p>Click on a Proposal ID to view and manage details.</p>
         <template v-if="isStaff && semesterAdminTableSemester.id">
           <p>
             Admin only:

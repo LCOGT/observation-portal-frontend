@@ -3,7 +3,7 @@
     <template v-if="canManageMemberships">
       <b-form @submit="inviteMembers">
         <b-form-group id="input-group-invite-member" label-for="input-invite-member" label="Invite a Member" label-sr-only>
-          <b-form-input id="input-invite-member" v-model="invite.emailAddresses" placeholder="Email Address(s)" required />
+          <b-form-input id="input-invite-member" v-model="invite.emailAddresses" placeholder="Email Address(es)" required />
         </b-form-group>
         <b-form-group id="input-group-invite-role" label-for="select-invite-role" label="Role" label-sr-only>
           <b-form-select id="select-invite-role" v-model="invite.role" :options="roleOptions" />
