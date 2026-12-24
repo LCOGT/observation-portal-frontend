@@ -8,9 +8,44 @@
         <b-row>
           <b-col md="8" cols="12">
             <h3>
-              {{ data.id }} <small class="text-muted">{{ data.title }}</small>
+              {{ data.id }} <small v-if="!details.isEditing" class="text-muted">{{ data.title }}</small>
             </h3>
-            <p class="abstract" v-katex:auto>{{ data.abstract }}</p>
+            <template v-if="details.isEditing">
+              <b-form-group id="input-group-proposal-title" label="Title" label-for="input-proposal-title">
+                <b-form-input id="input-proposal-title" v-model="details.form.title" />
+              </b-form-group>
+              <b-form-group id="input-group-proposal-abstract" label="Abstract" label-for="textarea-proposal-abstract">
+                <b-form-textarea id="textarea-proposal-abstract" v-model="details.form.abstract" rows="6" max-rows="20" />
+              </b-form-group>
+            </template>
+            <p v-else v-katex:auto class="abstract">{{ data.abstract }}</p>
+            <div class="mb-3">
+              <template v-if="details.isEditing">
+                <b-form-row>
+                  <b-col sm="6">
+                    <b-form-group id="input-group-proposal-tac-rank" label="TAC Rank" label-for="input-proposal-tac-rank">
+                      <b-form-input id="input-proposal-tac-rank" v-model="details.form.tac_rank" type="number" min="0" step="1" number />
+                    </b-form-group>
+                  </b-col>
+                  <b-col sm="6">
+                    <b-form-group id="input-group-proposal-tac-priority" label="TAC Priority" label-for="input-proposal-tac-priority">
+                      <b-form-input id="input-proposal-tac-priority" v-model="details.form.tac_priority" type="number" min="0" step="1" number />
+                    </b-form-group>
+                  </b-col>
+                </b-form-row>
+                <b-button variant="outline-primary" class="mr-1" :disabled="details.isBusy" @click="saveDetails">
+                  <i class="fas fa-save"></i> Save Details
+                </b-button>
+                <b-button variant="outline-secondary" :disabled="details.isBusy" @click="details.isEditing = false">Cancel</b-button>
+              </template>
+              <template v-else>
+                <div><span class="font-weight-bolder">TAC Rank:</span> {{ data.tac_rank }}</div>
+                <div><span class="font-weight-bolder">TAC Priority:</span> {{ data.tac_priority }}</div>
+                <b-button v-if="userCanModifyDetails" variant="outline-primary" class="mt-2" @click="startEditingDetails">
+                  <i class="fas fa-edit"></i> Edit Details
+                </b-button>
+              </template>
+            </div>
             <template v-if="principleInvestigators.length === 1">
               <span class="font-weight-bolder">
                 Principal Investigator: {{ principleInvestigators[0].first_name }} {{ principleInvestigators[0].last_name }}
@@ -32,7 +67,40 @@
             </template>
           </b-col>
           <b-col md="4" cols="12">
-            <template v-if="data.tags && data.tags.length > 0">
+            <template v-if="details.isEditing">
+              <span class="font-weight-bolder">Proposal Tags</span>
+              <b-form-tags v-model="details.form.tags" add-on-change no-outer-focus>
+                <template v-slot="{ tags, inputAttrs, inputHandlers, disabled, removeTag }">
+                  <div>
+                    <b-form-tag
+                      v-for="tag in tags"
+                      :key="tag"
+                      :title="tag"
+                      :disabled="disabled"
+                      variant="primary"
+                      class="mr-1"
+                      @remove="removeTag(tag)"
+                    >
+                      {{ tag }}
+                    </b-form-tag>
+                  </div>
+                  <b-form-select
+                    v-bind="inputAttrs"
+                    :disabled="disabled || availableTagOptions.length === 0"
+                    :options="availableTagOptions"
+                    size="sm"
+                    class="mt-1"
+                    v-on="inputHandlers"
+                  >
+                    <template #first>
+                      <option disabled value="">Add a tag...</option>
+                    </template>
+                  </b-form-select>
+                </template>
+              </b-form-tags>
+              <br />
+            </template>
+            <template v-else-if="data.tags && data.tags.length > 0">
               <span class="font-weight-bolder">Proposal Tags</span>
               <div>
                 <b-badge v-for="tag in data.tags" :key="tag" variant="primary" class="mr-1">{{ tag }}</b-badge>
@@ -76,19 +144,19 @@
     </b-row>
     <b-row>
       <hr class="w-100" />
-      <template v-if="userIsPI">
+      <template v-if="userCanManageMemberships">
         <b-col>
           <h4>
-            Co-Investigators
+            Members
             <small>
-              <b-link v-b-toggle.collapse-cois href="#">
+              <b-link v-b-toggle.collapse-members href="#">
                 <span class="when-open"><i class="fa fa-eye"></i></span>
                 <span class="when-closed"><i class="fa fa-eye fa-eye-slash"></i></span>
               </b-link>
             </small>
           </h4>
         </b-col>
-        <b-collapse id="collapse-cois" class="w-100" visible>
+        <b-collapse id="collapse-members" class="w-100" visible>
           <b-col>
             <b-row>
               <b-col md="4" cols="12">
@@ -120,28 +188,37 @@
                   </b-button>
                 </b-form>
               </b-col>
-              <b-col md="4" cols="12">
+              <b-col md="4" cols="12" class="column-separator">
                 <!-- TODO: Translate the title -->
-                <div class="mt-3">
-                  Invite Co-Investigators<sup v-b-tooltip="tooltipConfig" class="text-primary" :title="inviteCoIHelpText">?</sup>
-                </div>
-                <invite-co-investigators-form
+                <div class="mt-3">Invite Members<sup v-b-tooltip="tooltipConfig" class="text-primary" :title="inviteMembersHelpText">?</sup></div>
+                <invite-members-form
                   :proposal-id="id"
-                  :user-is-p-i="userIsPI"
-                  @coInvestigatorsInvited="onCoInvestigatorsInvited"
-                ></invite-co-investigators-form>
+                  :can-manage-memberships="userCanManageMemberships"
+                  @membersInvited="onMembersInvited"
+                ></invite-members-form>
               </b-col>
-              <b-col md="4" cols="12">
+              <b-col md="4" cols="12" class="column-separator">
                 <!-- TODO: Translate this -->
                 <div class="mt-3">Pending Invitations</div>
-                <proposal-invitations :key="proposalInvitationsListKey" :user-is-p-i="userIsPI" :proposal-id="id"></proposal-invitations>
+                <proposal-invitations
+                  :key="proposalInvitationsListKey"
+                  :can-manage-memberships="userCanManageMemberships"
+                  :proposal-id="id"
+                ></proposal-invitations>
               </b-col>
             </b-row>
             <br />
             <b-row>
               <b-col>
-                <co-investigator-table :key="coInvestigatorTableKey" :user-is-p-i="userIsPI" :proposal-id="id" :proposal-is-public="data.public">
-                </co-investigator-table>
+                <members-table
+                  :key="membersTableKey"
+                  :can-manage-memberships="userCanManageMemberships"
+                  :can-remove-principal-investigators="userIsScaMembershipAdmin && principleInvestigators.length > 1"
+                  :proposal-id="id"
+                  :proposal-is-public="data.public"
+                  @membershipRemoved="onMembershipRemoved"
+                >
+                </members-table>
               </b-col>
             </b-row>
           </b-col>
@@ -207,8 +284,45 @@
                       Instrument Type{{ timeallocation.instrument_types.length > 1 ? 's' : '' }}
                       {{ timeallocation.instrument_types.join(', ') }}
                     </span>
+                    <b-button
+                      v-if="
+                        userCanModifyTimeAllocations &&
+                          editableSemesterIds.includes(timeallocation.semester) &&
+                          timeAllocationEdit.id !== timeallocation.id
+                      "
+                      variant="outline-primary"
+                      size="sm"
+                      class="float-right"
+                      @click="startEditingTimeAllocation(timeallocation)"
+                    >
+                      <i class="fas fa-edit"></i> Edit Allocation
+                    </b-button>
                   </template>
-                  <b-list-group flush>
+                  <b-form v-if="timeAllocationEdit.id === timeallocation.id" class="p-3" @submit.prevent="saveTimeAllocation">
+                    <b-form-row>
+                      <b-col v-for="allocationType in timeAllocationTypes" :key="allocationType.allocation" sm="6" lg="3">
+                        <b-form-group :label="allocationType.label" :label-for="'input-' + allocationType.allocation + '-' + timeallocation.id">
+                          <b-form-input
+                            :id="'input-' + allocationType.allocation + '-' + timeallocation.id"
+                            v-model="timeAllocationEdit.form[allocationType.allocation]"
+                            type="number"
+                            min="0"
+                            step="any"
+                            number
+                            required
+                          />
+                          <template #description>{{ timeallocation[allocationType.used] | formatFloat(1) }} hours used</template>
+                        </b-form-group>
+                      </b-col>
+                    </b-form-row>
+                    <b-button type="submit" variant="outline-primary" class="mr-1" :disabled="timeAllocationEdit.isBusy">
+                      <i class="fas fa-save"></i> Save Allocation
+                    </b-button>
+                    <b-button variant="outline-secondary" :disabled="timeAllocationEdit.isBusy" @click="timeAllocationEdit.id = null"
+                      >Cancel</b-button
+                    >
+                  </b-form>
+                  <b-list-group v-else flush>
                     <b-list-group-item v-if="timeallocation.std_allocation > 0">
                       <b-row v-if="timeallocation.std_allocation > 0">
                         <b-col md="3">Standard Hours</b-col>
@@ -248,6 +362,20 @@
                         </b-col>
                       </b-row>
                     </b-list-group-item>
+                    <b-list-group-item v-if="timeallocation.realtime_allocation > 0">
+                      <b-row>
+                        <b-col md="3">Real Time Hours</b-col>
+                        <b-col md="9">
+                          <span>
+                            {{ timeallocation.realtime_time_used | formatFloat(1) }} used /
+                            {{ timeallocation.realtime_allocation | formatFloat(1) }} allocated
+                          </span>
+                          <b-progress :max="timeallocation.realtime_allocation">
+                            <b-progress-bar :value="timeallocation.realtime_time_used" />
+                          </b-progress>
+                        </b-col>
+                      </b-row>
+                    </b-list-group-item>
                     <b-list-group-item>
                       <b-row>
                         <b-col md="3">IPP</b-col>
@@ -276,9 +404,9 @@ import { OCSUtil, OCSMixin } from 'ocs-component-lib';
 
 import { tooltipConfig } from '@/utils.js';
 import NotFound from '@/components/NotFound.vue';
-import CoInvestigatorTable from '@/components/CoInvestigatorTable.vue';
+import MembersTable from '@/components/MembersTable.vue';
 import ProposalInvitations from '@/components/ProposalInvitations.vue';
-import InviteCoInvestigatorsForm from '@/components/InviteCoInvestigatorsForm.vue';
+import InviteMembersForm from '@/components/InviteMembersForm.vue';
 
 export default {
   name: 'ProposalDetail',
@@ -288,9 +416,9 @@ export default {
     }
   },
   components: {
-    CoInvestigatorTable,
+    MembersTable,
     ProposalInvitations,
-    InviteCoInvestigatorsForm,
+    InviteMembersForm,
     NotFound
   },
   mixins: [OCSMixin.getDataMixin],
@@ -302,19 +430,39 @@ export default {
   },
   data: function() {
     return {
-      inviteCoIHelpText:
-        'Invite co-investigators by entering their email address below and clicking "invite". If you would like to add multiple address at once, enter ' +
-        'them below, comma separated. If the user is already registered with LCO, they will be added to this proposal. If not, they will be invited. ' +
+      inviteMembersHelpText:
+        'Invite co-investigators or principal investigators by entering their email address below, selecting their role, and clicking "invite". ' +
+        'If you would like to add multiple addresses at once, enter them below, comma separated. ' +
+        'If the user is already registered with LCO, they will be added to this proposal. If not, they will be invited. ' +
         'Invited users who already have an account under a different email address can use the link in their invitation email to join with that account.',
       tooltipConfig: tooltipConfig,
-      // Changing this key forces a reload of the CoInvestigator table
-      coInvestigatorTableKey: 0,
+      // Changing this key forces a reload of the members table
+      membersTableKey: 0,
       // Changing this key forces a reload of the pending invitations list
       proposalInvitationsListKey: 0,
       proposalNotification: {
         enabled: false,
         isBusy: false
       },
+      details: {
+        isEditing: false,
+        isBusy: false,
+        form: {}
+      },
+      tagOptions: [],
+      timeAllocationTypes: [
+        { label: 'Standard Hours', allocation: 'std_allocation', used: 'std_time_used' },
+        { label: 'Time Critical Hours', allocation: 'tc_allocation', used: 'tc_time_used' },
+        { label: 'Rapid Response Hours', allocation: 'rr_allocation', used: 'rr_time_used' },
+        { label: 'Real Time Hours', allocation: 'realtime_allocation', used: 'realtime_time_used' }
+      ],
+      timeAllocationEdit: {
+        id: null,
+        isBusy: false,
+        form: {}
+      },
+      // Semesters that have not yet ended, which are the only ones whose time allocations can be modified
+      editableSemesterIds: [],
       globallimit: {
         timeLimit: null,
         isBusy: false
@@ -347,11 +495,31 @@ export default {
       }
       return false;
     },
+    administeredSca: function() {
+      // The Science Collaboration Allocation the user is the admin of, if this proposal is in it
+      const sca = _.get(this.$store.state.profile, ['profile', 'sciencecollaborationallocation']) || {};
+      return sca.id === this.data.sca ? sca : {};
+    },
+    userIsScaMembershipAdmin: function() {
+      return Boolean(this.administeredSca.can_modify_memberships);
+    },
+    userCanManageMemberships: function() {
+      return Boolean(this.$store.state.profile.is_staff || this.userIsPI || this.userIsScaMembershipAdmin);
+    },
+    userCanModifyDetails: function() {
+      return Boolean(this.$store.state.profile.is_staff || this.administeredSca.can_modify_proposal_details);
+    },
+    userCanModifyTimeAllocations: function() {
+      return Boolean(this.$store.state.profile.is_staff || this.administeredSca.can_modify_time_allocations);
+    },
+    availableTagOptions: function() {
+      return _.difference(this.tagOptions, this.details.form.tags);
+    },
     userIsCI: function() {
       return this.coInvestigatorTimeInformation.role === 'CI' ? true : false;
     },
     coInvestigatorHasNoTimeLimit: function() {
-      return this.coInvestigatorTimeInformation.timeLimit === -1 ? true : false;
+      return this.coInvestigatorTimeInformation.timeLimit < 0 ? true : false;
     },
     timeAllocationsBySemesterAsList: function() {
       let groupedTimeAllocationsBySemester = _.groupBy(this.data.timeallocation_set, 'semester');
@@ -373,14 +541,104 @@ export default {
     if (this.$store.state.profile.proposal_notifications.indexOf(this.id) > -1) {
       this.proposalNotification.enabled = true;
     }
-    this.getCoInvestigatorTimeAllocationInformation();
+    $.ajax({
+      url: this.observationPortalApiUrl + '/api/memberships/',
+      data: { proposal: this.id, username_exact: this.$store.state.profile.username, role: 'CI' }
+    }).done(response => {
+      const membership = response.results[0];
+      if (membership) {
+        // A negative time limit means no limit, otherwise convert from seconds to hours, and round to the nearest tenth of an hour
+        this.coInvestigatorTimeInformation.timeLimit = membership.time_limit < 0 ? -1 : Math.round((membership.time_limit / 3600) * 10) / 10;
+        this.coInvestigatorTimeInformation.timeUsed = Math.round((membership.time_used_by_user / 3600) * 10) / 10;
+        this.coInvestigatorTimeInformation.role = 'CI';
+      }
+    });
   },
   methods: {
     initializeDataEndpoint: function() {
       return this.$store.state.urls.observationPortalApi + '/api/proposals/' + this.id + '/';
     },
+    onSuccessfulRetrieval: function() {
+      // Whether the user can modify time allocations depends on the proposal's SCA, so must wait for the proposal to load
+      if (this.userCanModifyTimeAllocations) {
+        $.ajax({
+          url: this.observationPortalApiUrl + '/api/semesters/',
+          data: { end_gt: new Date().toISOString(), limit: 1000 }
+        }).done(response => {
+          this.editableSemesterIds = _.map(response.results, 'id');
+        });
+      }
+    },
     clearMessages: function() {
       this.$store.commit('clearAllMessages');
+    },
+    startEditingDetails: function() {
+      this.details.form = _.cloneDeep(_.pick(this.data, ['title', 'abstract', 'tags', 'tac_rank', 'tac_priority']));
+      this.details.isEditing = true;
+      $.ajax({
+        url: this.observationPortalApiUrl + '/api/proposals/tags/'
+      }).done(response => {
+        this.tagOptions = response;
+      });
+    },
+    saveDetails: function() {
+      this.clearMessages();
+      this.details.isBusy = true;
+      $.ajax({
+        method: 'PATCH',
+        url: this.dataEndpoint,
+        data: JSON.stringify(this.details.form),
+        contentType: 'application/json'
+      })
+        .done(response => {
+          this.data = response;
+          this.details.isEditing = false;
+          this.$store.commit('addMessage', { text: 'Proposal details saved', variant: 'success' });
+        })
+        .fail(response => {
+          if (response.status === 400) {
+            for (let field in response.responseJSON) {
+              this.$store.commit('addMessage', { text: field + ': ' + _.join(response.responseJSON[field], ' '), variant: 'danger' });
+            }
+          } else {
+            this.$store.commit('addMessage', { text: 'There was a problem saving the proposal details, please try again', variant: 'danger' });
+          }
+        })
+        .always(() => {
+          this.details.isBusy = false;
+        });
+    },
+    startEditingTimeAllocation: function(timeallocation) {
+      this.timeAllocationEdit.form = _.pick(timeallocation, _.map(this.timeAllocationTypes, 'allocation'));
+      this.timeAllocationEdit.id = timeallocation.id;
+    },
+    saveTimeAllocation: function() {
+      this.clearMessages();
+      this.timeAllocationEdit.isBusy = true;
+      $.ajax({
+        method: 'PATCH',
+        url: this.observationPortalApiUrl + '/api/timeallocations/' + this.timeAllocationEdit.id + '/',
+        data: JSON.stringify(this.timeAllocationEdit.form),
+        contentType: 'application/json'
+      })
+        .done(response => {
+          // Update in place so the semester groupings are not rebuilt, which would collapse the expanded semesters
+          Object.assign(_.find(this.data.timeallocation_set, { id: response.id }), response);
+          this.timeAllocationEdit.id = null;
+          this.$store.commit('addMessage', { text: 'Time allocation saved', variant: 'success' });
+        })
+        .fail(response => {
+          if (response.status === 400) {
+            for (let field in response.responseJSON) {
+              this.$store.commit('addMessage', { text: field + ': ' + _.join(response.responseJSON[field], ' '), variant: 'danger' });
+            }
+          } else {
+            this.$store.commit('addMessage', { text: 'There was a problem saving the time allocation, please try again', variant: 'danger' });
+          }
+        })
+        .always(() => {
+          this.timeAllocationEdit.isBusy = false;
+        });
     },
     updateProposalNotification: function(evt) {
       evt.preventDefault();
@@ -414,14 +672,14 @@ export default {
       })
         .done(function(response) {
           that.$store.commit('addMessage', { text: response.message, variant: 'success' });
-          that.reloadCoInvestigatorTable();
+          that.reloadMembersTable();
         })
         .fail(function(response) {
           if (response.status === 400) {
             that.$store.commit('addMessage', { text: 'Please enter a valid limit', variant: 'danger' });
           } else if (response.status === 403) {
-            // This should never actually happen given that only PIs are shown the forms to update the limits
-            that.$store.commit('addMessage', { text: 'You must be a principle investigator to update limits', variant: 'danger' });
+            // This should never actually happen given that only users who can manage memberships are shown the forms to update the limits
+            that.$store.commit('addMessage', { text: 'You do not have permission to update limits', variant: 'danger' });
           } else {
             that.$store.commit('addMessage', { text: 'There was a problem updating the global limit, please try again', variant: 'danger' });
           }
@@ -430,15 +688,29 @@ export default {
           that.globallimit.isBusy = false;
         });
     },
-    reloadCoInvestigatorTable: function() {
-      this.coInvestigatorTableKey += 1;
+    reloadMembersTable: function() {
+      this.membersTableKey += 1;
     },
     reloadProposalInvitationsList: function() {
       this.proposalInvitationsListKey += 1;
     },
-    onCoInvestigatorsInvited: function() {
-      this.reloadCoInvestigatorTable();
+    onMembersInvited: function(role) {
+      this.reloadMembersTable();
       this.reloadProposalInvitationsList();
+      // Registered users are added as members immediately, but the response does not say which of the emails those were,
+      // so reload the principal investigators without the data loader replacing the page while loading
+      if (role === 'PI') {
+        $.ajax({
+          url: this.dataEndpoint
+        }).done(response => {
+          this.data = response;
+        });
+      }
+    },
+    onMembershipRemoved: function(membership) {
+      if (membership.role === 'PI') {
+        this.data.pis = _.reject(this.data.pis, { username: membership.username });
+      }
     },
     setGlobalLimit: function(evt) {
       evt.preventDefault();
@@ -450,30 +722,6 @@ export default {
       // A negative number means no limit
       this.setGlobalMembershipLimit(-1);
       this.globallimit.timeLimit = null;
-    },
-    updateCoInvestigatorTimeInformation: function(data) {
-      if (data.results.length > 0) {
-        let timeLimit = 0;
-        let timeUsed = 0;
-        // in most cases there will only be one result, but handle multiple
-        for (let result of data.results) {
-          timeLimit += result.time_limit;
-          timeUsed += result.time_used_by_user;
-        }
-        // convert from seconds to hours, and round to the nearest tenth of an hour
-        this.coInvestigatorTimeInformation.timeLimit = Math.round((timeLimit / 3600) * 10) / 10;
-        this.coInvestigatorTimeInformation.timeUsed = Math.round((timeUsed / 3600) * 10) / 10;
-        this.coInvestigatorTimeInformation.role = 'CI';
-      }
-    },
-    getCoInvestigatorTimeAllocationInformation: function() {
-      $.ajax({
-        method: 'GET',
-        url: this.observationPortalApiUrl + '/api/memberships/',
-        data: { proposal: this.id, username: this.$store.state.profile.username, role: 'CI' }
-      }).done(data => {
-        this.updateCoInvestigatorTimeInformation(data);
-      });
     }
   }
 };
@@ -496,6 +744,12 @@ li {
 }
 li.observation-requests-links::before {
   content: '\00BB';
+}
+/* Only separate the columns when they are side by side, from the md breakpoint up */
+@media (min-width: 768px) {
+  .column-separator {
+    border-left: 1px solid #dee2e6;
+  }
 }
 </style>
 <style>

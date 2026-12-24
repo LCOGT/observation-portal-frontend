@@ -14,6 +14,7 @@ import Observations from '../views/Observations.vue';
 import ObservationDetail from '../views/ObservationDetail.vue';
 import Compose from '../views/Compose.vue';
 import ProposalList from '../views/ProposalList.vue';
+import ScaProposalList from '../views/ScaProposalList.vue';
 import ProposalReviewDashboard from '../views/ProposalReviewDashboard.vue';
 import ProposalReviewUserDetail from '../views/ProposalReviewUserDetail.vue';
 import ProposalReviewPanelDetail from '../views/ProposalReviewPanelDetail.vue';
@@ -88,6 +89,16 @@ const routes = [
     component: ProposalList,
     meta: {
       title: 'Proposal List',
+      requiresAuth: true
+    }
+  },
+  {
+    path: '/proposals/sca/:id',
+    name: 'scaProposals',
+    component: ScaProposalList,
+    props: true,
+    meta: {
+      title: 'SCA Proposal List',
       requiresAuth: true
     }
   },
